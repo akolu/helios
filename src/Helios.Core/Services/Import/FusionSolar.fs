@@ -30,7 +30,7 @@ type FusionSolarImport =
             readings |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString())))
 
             this.repositories.SolarPanelOutput.Save readings
-            this.logger.LogInformation "Successfully saved data to database")
+            this.logger.LogInformation(sprintf "Saved %d FusionSolar readings to database" readings.Length))
         |> Result.mapError (fun err ->
             this.logger.LogError(sprintf "FusionSolar import failed for %A: %s" date err)
             err)

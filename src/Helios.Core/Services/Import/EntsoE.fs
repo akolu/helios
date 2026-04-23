@@ -32,7 +32,7 @@ type EntsoEImport =
             prices |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString())))
 
             this.repositories.ElectricitySpotPrice.Save prices
-            this.logger.LogInformation "Successfully saved data to database")
+            this.logger.LogInformation(sprintf "Saved %d ENTSO-E prices to database" prices.Length))
         |> Result.mapError (fun err ->
             this.logger.LogError(sprintf "ENTSO-E import failed for %A..%A: %s" fromDate toDate err)
             err)

@@ -10,18 +10,20 @@ type State = { App: App }
 
 let LOG_LEVEL = LogLevel.Information
 
+// Fall back to yesterday (not today) so a first-run user doesn't accidentally ask for
+// future-dated data that the upstream APIs haven't published yet.
+let suggestNextDay (latest: DateTimeOffset option) =
+    latest
+    |> Option.map (fun d -> d.AddDays(1))
+    |> Option.defaultValue (DateTimeOffset.Now.AddDays(-1))
+
+let reportImportResult source result =
+    match result with
+    | Ok () -> ()
+    | Error err ->
+        AnsiConsole.MarkupLine(sprintf "[red]%s import failed: %s[/]" source (Markup.Escape err))
+
 let rec mainLoop state =
-    let suggestNextDay (latest: DateTimeOffset option) =
-        latest
-        |> Option.map (fun d -> d.AddDays(1))
-        |> Option.defaultValue DateTimeOffset.Now
-
-    let reportImportResult source result =
-        match result with
-        | Ok () -> ()
-        | Error err ->
-            AnsiConsole.MarkupLine(sprintf "[red]%s import failed: %s[/]" source (Markup.Escape err))
-
     match mainPrompt () with
     | Import ->
         match importPrompt () with
