@@ -15,21 +15,27 @@ type EntsoEImport =
       config: IConfiguration
       logger: ILogger }
 
-    member this.Import(fromDate: DateTimeOffset, toDate: DateTimeOffset) =
+    member this.Import(fromDate: DateTimeOffset, toDate: DateTimeOffset) : Result<unit, string> =
+        this.logger.LogInformation(sprintf "Importing ENTSO-E data from date %A to %A" fromDate toDate)
+
         this.client
-        |> tap (fun _ ->
-            this.logger.LogInformation(sprintf "Importing ENTSO-E data from date %A to %A" fromDate toDate))
         |> getDayAheadPrices (fromDate, toDate)
-        |> tap (fun _ ->
-            this.logger.LogInformation(sprintf "Successfully got ENTSO-E data from %A to %A" fromDate toDate))
-        |> unwrap
-        |> ElectricitySpotPrice.fromEntsoETransmissionDayAheadPricesResponse this.logger
-        |> List.filter (fun x -> x.Time >= fromDate && x.Time <= toDate)
-        |> tap (fun r ->
+        |> Result.map (fun response ->
+            this.logger.LogInformation(sprintf "Successfully got ENTSO-E data from %A to %A" fromDate toDate)
+
+            let prices =
+                response
+                |> ElectricitySpotPrice.fromEntsoETransmissionDayAheadPricesResponse this.logger
+                |> List.filter (fun x -> x.Time >= fromDate && x.Time <= toDate)
+
             this.logger.LogInformation "Successfully parsed data from ENTSO-E response"
-            r |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString()))))
-        |> this.repositories.ElectricitySpotPrice.Save
-        |> tap (fun _ -> this.logger.LogInformation "Successfully saved data to database")
+            prices |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString())))
+
+            this.repositories.ElectricitySpotPrice.Save prices
+            this.logger.LogInformation "Successfully saved data to database")
+        |> Result.mapError (fun err ->
+            this.logger.LogError(sprintf "ENTSO-E import failed for %A..%A: %s" fromDate toDate err)
+            err)
 
     static member Init(repositories: Repositories, logger: ILogger, config: IConfiguration) =
         { repositories = repositories

@@ -5,20 +5,33 @@ open Helios.Core.Models.HouseholdEnergyReading
 open Helios.Core.Database
 open Helios.Core.Models.ElectricitySpotPrice
 open System
+open System.Linq
+open System.Linq.Expressions
 open Microsoft.Extensions.Logging
 open Microsoft.EntityFrameworkCore
 open Helios.Core.Models
 
 type ModelRepository<'T when 'T :> ITimeSeries and 'T: not struct>
     (db: HeliosDatabaseContext, dbSet: DbSet<'T>, logger: ILogger) =
+    // Built via reflection so EF Core sees the concrete entity's Time column rather than
+    // the ITimeSeries interface member (which the SQL translator can't map).
+    let timeSelector: Expression<Func<'T, DateTimeOffset>> =
+        let param = Expression.Parameter(typeof<'T>, "m")
+        let body = Expression.Property(param, "Time")
+        Expression.Lambda<Func<'T, DateTimeOffset>>(body, param)
+
     member _.Find(startDate: DateTimeOffset, endDate: DateTimeOffset) =
         dbSet
         |> Seq.filter (fun m -> let time = m.Time in time >= startDate && time <= endDate)
         |> Seq.toList
 
-    member _.FindLatest() = dbSet |> Seq.maxBy (fun m -> m.Time)
+    member _.TryFindLatest() : 'T option =
+        let item = dbSet.OrderByDescending(timeSelector).FirstOrDefault()
+        if isNull (box item) then None else Some item
 
-    member _.FindFirst() = dbSet |> Seq.minBy (fun m -> m.Time)
+    member _.TryFindFirst() : 'T option =
+        let item = dbSet.OrderBy(timeSelector).FirstOrDefault()
+        if isNull (box item) then None else Some item
 
 
     member _.Save(items: 'T list) =

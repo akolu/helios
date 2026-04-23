@@ -15,20 +15,25 @@ type FusionSolarImport =
       config: IConfiguration
       logger: ILogger }
 
-    member this.Import(date: DateTimeOffset) =
+    member this.Import(date: DateTimeOffset) : Result<unit, string> =
+        this.logger.LogInformation(sprintf "Importing FusionSolar data from date %A" date)
+
         this.client
-        |> tap (fun _ -> this.logger.LogInformation(sprintf "Importing FusionSolar data from date %A" date))
         |> getHourlyData
             { stationCodes = this.config.GetSection("FusionSolar").["StationCode"]
               collectTime = date.ToUnixTimeMilliseconds() }
-        |> tap (fun _ -> this.logger.LogInformation(sprintf "Successfully got FusionSolar data from date %A" date))
-        |> unwrap
-        |> SolarPanelOutput.fromFusionSolarResponse
-        |> tap (fun r ->
+        |> Result.map (fun response ->
+            this.logger.LogInformation(sprintf "Successfully got FusionSolar data from date %A" date)
+
+            let readings = SolarPanelOutput.fromFusionSolarResponse response
             this.logger.LogInformation "Successfully parsed data from FusionSolar response"
-            r |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString()))))
-        |> this.repositories.SolarPanelOutput.Save
-        |> tap (fun _ -> this.logger.LogInformation "Successfully saved data to database")
+            readings |> List.iter (fun x -> this.logger.LogDebug(sprintf "%A" (x.ToString())))
+
+            this.repositories.SolarPanelOutput.Save readings
+            this.logger.LogInformation "Successfully saved data to database")
+        |> Result.mapError (fun err ->
+            this.logger.LogError(sprintf "FusionSolar import failed for %A: %s" date err)
+            err)
 
     static member Init(repositories: Repositories, logger: ILogger, config: IConfiguration) =
         { repositories = repositories

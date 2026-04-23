@@ -54,13 +54,13 @@ module Main =
     type App =
         { Services: Services
           First:
-              {| FusionSolar: DateTimeOffset
-                 EntsoE: DateTimeOffset
-                 Fingrid: DateTimeOffset |}
+              {| FusionSolar: DateTimeOffset option
+                 EntsoE: DateTimeOffset option
+                 Fingrid: DateTimeOffset option |}
           Latest:
-              {| FusionSolar: DateTimeOffset
-                 EntsoE: DateTimeOffset
-                 Fingrid: DateTimeOffset |} }
+              {| FusionSolar: DateTimeOffset option
+                 EntsoE: DateTimeOffset option
+                 Fingrid: DateTimeOffset option |} }
 
         static member Init(logLevel: LogLevel, ?dbPath) =
             let logger =
@@ -77,10 +77,10 @@ module Main =
 
             { Services = Services.Init(repos, logger, config)
               First =
-                {| FusionSolar = repos.SolarPanelOutput.FindFirst().Time
-                   EntsoE = repos.ElectricitySpotPrice.FindFirst().Time
-                   Fingrid = repos.HouseholdEnergyReading.FindFirst().Time |}
+                {| FusionSolar = repos.SolarPanelOutput.TryFindFirst() |> Option.map (fun r -> r.Time)
+                   EntsoE = repos.ElectricitySpotPrice.TryFindFirst() |> Option.map (fun r -> r.Time)
+                   Fingrid = repos.HouseholdEnergyReading.TryFindFirst() |> Option.map (fun r -> r.Time) |}
               Latest =
-                {| FusionSolar = repos.SolarPanelOutput.FindLatest().Time
-                   EntsoE = repos.ElectricitySpotPrice.FindLatest().Time
-                   Fingrid = repos.HouseholdEnergyReading.FindLatest().Time |} }
+                {| FusionSolar = repos.SolarPanelOutput.TryFindLatest() |> Option.map (fun r -> r.Time)
+                   EntsoE = repos.ElectricitySpotPrice.TryFindLatest() |> Option.map (fun r -> r.Time)
+                   Fingrid = repos.HouseholdEnergyReading.TryFindLatest() |> Option.map (fun r -> r.Time) |} }
