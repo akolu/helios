@@ -105,6 +105,27 @@ type RepositoryTests() =
         Assert.Equal([||], noResults)
 
     [<Fact>]
+    member _.``TryFindLatest and TryFindFirst return None on an empty table``() =
+        let repository = repositories.Value.SolarPanelOutput
+
+        Assert.Equal(None, repository.TryFindLatest())
+        Assert.Equal(None, repository.TryFindFirst())
+
+    [<Fact>]
+    member _.``TryFindLatest returns the row with the greatest Time``() =
+        let repository = repositories.Value.SolarPanelOutput
+
+        let measurements =
+            [ SolarPanelOutput(time = DateTimeOffset.Parse("2020-01-01"), kwh = 10.0)
+              SolarPanelOutput(time = DateTimeOffset.Parse("2020-01-03"), kwh = 30.0)
+              SolarPanelOutput(time = DateTimeOffset.Parse("2020-01-02"), kwh = 20.0) ]
+
+        repository.Save(measurements)
+
+        Assert.Equal(Some measurements.[1], repository.TryFindLatest())
+        Assert.Equal(Some measurements.[0], repository.TryFindFirst())
+
+    [<Fact>]
     member _.``GetTimeSeriesData returns data that exists in all three tables``() =
         dbContext.Value.SolarPanelOutputs.AddRange(
             [ SolarPanelOutput(time = DateTimeOffset.Parse("2020-01-01"), kwh = 10.0)

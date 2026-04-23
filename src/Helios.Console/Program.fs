@@ -10,14 +10,28 @@ type State = { App: App }
 
 let LOG_LEVEL = LogLevel.Information
 
+// Fall back to yesterday (not today) so a first-run user doesn't accidentally ask for
+// future-dated data that the upstream APIs haven't published yet.
+let suggestNextDay (latest: DateTimeOffset option) =
+    latest
+    |> Option.map (fun d -> d.AddDays(1))
+    |> Option.defaultValue (DateTimeOffset.Now.AddDays(-1))
+
+let reportImportResult source result =
+    match result with
+    | Ok () -> ()
+    | Error err ->
+        AnsiConsole.MarkupLine(sprintf "[red]%s import failed: %s[/]" source (Markup.Escape err))
+
 let rec mainLoop state =
     match mainPrompt () with
     | Import ->
         match importPrompt () with
         | FusionSolar ->
-            let dateFrom = askDate "Date from " (state.App.Latest.FusionSolar.AddDays(1))
+            let dateFrom = askDate "Date from " (suggestNextDay state.App.Latest.FusionSolar)
             let dateTo = askDate "Date to " DateTimeOffset.Now
             let diff = (dateTo - dateFrom).Days
+            let mutable failures = 0
 
             AnsiConsole
                 .Status()
@@ -29,7 +43,19 @@ let rec mainLoop state =
 
                         for i in 0..diff do
                             let date = dateFrom.AddDays(float i)
-                            state.App.Services.FusionSolar.Import date
+
+                            match state.App.Services.FusionSolar.Import date with
+                            | Ok () -> ()
+                            | Error err ->
+                                failures <- failures + 1
+
+                                AnsiConsole.MarkupLine(
+                                    sprintf
+                                        "[red]FusionSolar import failed for %O: %s[/]"
+                                        date
+                                        (Markup.Escape err)
+                                )
+
                             ctx.Status <- (sprintf "Importing FusionSolar: %O (%d/%d)" date (i + 1) (diff + 1))
                             ctx.Refresh()
 
@@ -37,15 +63,23 @@ let rec mainLoop state =
                                 Thread.Sleep(1 * 60 * 1000)
                 )
 
+            if failures > 0 then
+                AnsiConsole.MarkupLine(
+                    sprintf "[yellow]%d of %d FusionSolar days failed; the rest were saved.[/]" failures (diff + 1)
+                )
+
         | EntsoE ->
             state.App.Services.EntsoE.Import(
-                askDate "Date from " (state.App.Latest.EntsoE.AddDays(1)),
+                askDate "Date from " (suggestNextDay state.App.Latest.EntsoE),
                 askDate "Date to " DateTimeOffset.Now
             )
+            |> reportImportResult "ENTSO-E"
         | Fingrid ->
             match csvPrompt with
             | None -> AnsiConsole.MarkupLine("[red]No CSV files found in the current directory[/]")
-            | Some csvPath -> state.App.Services.Fingrid.Import csvPath |> ignore
+            | Some csvPath ->
+                state.App.Services.Fingrid.Import csvPath
+                |> reportImportResult "Fingrid"
 
         mainLoop (state)
     | Report ->
